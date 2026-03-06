@@ -1,4 +1,4 @@
-# Forge Agent - a light-weight, local calude code alternative
+# Forge Agent
 
 Forge Agent is a terminal-first coding assistant for a single local repository. It uses Anthropic tool calling to inspect files, edit code, and search a Markdown knowledge base without pretending to be a full IDE replacement.
 
@@ -10,6 +10,7 @@ This project is positioned as a compact portfolio build: small enough to underst
 - Gives the model structured tools for reading, listing, writing, and editing files
 - Restricts file operations to the current workspace
 - Searches project docs from `docs/`
+- Supports local slash commands for help, reset, and transcript export
 - Supports two documentation modes:
   - Weaviate semantic search when the local vector stack is running
   - Local Markdown fallback search when Weaviate is unavailable
@@ -55,6 +56,12 @@ This project is positioned as a compact portfolio build: small enough to underst
    ```bash
    python main.py
    ```
+
+## CLI Commands
+
+- `/help` shows the local command list
+- `/clear` resets the active chat state
+- `/save` exports the current chat transcript to `sessions/`
 
 ## Optional Vector Search
 

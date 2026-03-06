@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime
+from pathlib import Path
 
 import anthropic
 from anthropic.types import ToolParam
@@ -20,6 +22,7 @@ load_dotenv()
 
 APP_NAME = "Forge Agent"
 DEFAULT_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest")
+SESSION_DIR = Path("sessions")
 SYSTEM_PROMPT = """You are Forge, a local coding assistant that works inside a single project workspace.
 
 Your job is to inspect the repository, make targeted changes, and explain your work clearly.
@@ -51,6 +54,8 @@ class ForgeAgent:
 
         self.client = anthropic.Anthropic()
         self.model = DEFAULT_MODEL
+        self.session_started_at = datetime.now()
+        self.transcript: list[tuple[str, str]] = []
         self.tools = [
             list_files_definition,
             read_file_definition,
@@ -72,7 +77,8 @@ class ForgeAgent:
         conversation: list[dict[str, object]] = []
         print(colored(BANNER, "cyan"))
         print(f"Model: {self.model}")
-        print("Type your request and press Enter. Use 'quit' or Ctrl+D to exit.\n")
+        print("Type your request and press Enter. Use 'quit' or Ctrl+D to exit.")
+        print("Built-in commands: /help, /clear, /save\n")
 
         read_user_input = True
         while True:
@@ -84,7 +90,11 @@ class ForgeAgent:
                     break
                 if not user_input.strip():
                     continue
+                if self.handle_local_command(user_input, conversation):
+                    read_user_input = True
+                    continue
 
+                self.transcript.append(("user", user_input))
                 conversation.append(
                     {
                         "role": "user",
@@ -99,6 +109,7 @@ class ForgeAgent:
             for content in message.content:
                 if content.type == "text":
                     print(colored("Agent:", "yellow"), content.text)
+                    self.transcript.append(("assistant", content.text))
                 elif content.type == "tool_use":
                     result = self.execute_tool(
                         content.id,
@@ -154,6 +165,51 @@ class ForgeAgent:
             messages=conversation,
             tools=tools,
         )
+
+    def handle_local_command(
+        self, user_input: str, conversation: list[dict[str, object]]
+    ) -> bool:
+        command = user_input.strip().lower()
+        if command == "/help":
+            print("Local commands:")
+            print("  /help  Show available local commands")
+            print("  /clear Reset the current chat history")
+            print("  /save  Write the current transcript to sessions/")
+            return True
+
+        if command == "/clear":
+            conversation.clear()
+            self.transcript.clear()
+            print("Conversation cleared.")
+            return True
+
+        if command == "/save":
+            path = self.save_transcript()
+            print(f"Saved session to {path}")
+            return True
+
+        return False
+
+    def save_transcript(self) -> str:
+        SESSION_DIR.mkdir(exist_ok=True)
+        timestamp = self.session_started_at.strftime("%Y%m%d-%H%M%S")
+        path = SESSION_DIR / f"session-{timestamp}.md"
+        lines = [
+            "# Forge Agent Session",
+            "",
+            f"- Model: {self.model}",
+            f"- Started: {self.session_started_at.isoformat(timespec='seconds')}",
+            "",
+        ]
+
+        for role, content in self.transcript:
+            lines.append(f"## {role.title()}")
+            lines.append("")
+            lines.append(content.rstrip())
+            lines.append("")
+
+        path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+        return str(path)
 
 
 def main() -> None:
