@@ -12,6 +12,7 @@ from rag import WeaviateRag, search_markdown_docs
 WORKSPACE_ROOT = Path(__file__).resolve().parent
 IGNORED_DIRS = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".venv", "venv"}
 IGNORED_FILES = {".DS_Store"}
+DEFAULT_READ_LIMIT = 4000
 
 
 class ToolDefinition:
@@ -44,9 +45,17 @@ def format_workspace_path(path: Path) -> str:
 def read_file(input_data: str):
     input_dict = json.loads(input_data)
     path = resolve_workspace_path(input_dict["path"])
+    max_chars = input_dict.get("max_chars", DEFAULT_READ_LIMIT)
 
     try:
         content = path.read_text(encoding="utf-8")
+        if len(content) > max_chars:
+            truncated = content[:max_chars]
+            message = (
+                f"{truncated}\n\n"
+                f"[truncated: showing first {max_chars} of {len(content)} characters]"
+            )
+            return message, None
         return content, None
     except Exception as exc:
         return "", str(exc)
@@ -166,6 +175,10 @@ def format_search_results(results: list[dict[str, object]], mode: str) -> str:
 
 class ReadFileInput(BaseModel):
     path: str = Field(description="Relative path to a file in the workspace.")
+    max_chars: int = Field(
+        default=DEFAULT_READ_LIMIT,
+        description="Maximum number of characters to return before truncating.",
+    )
 
 
 class ListFilesInput(BaseModel):
